@@ -12,6 +12,12 @@ These candidates come from the [product design](docs/design.md) and pilot task P
 | FS-002 | Let suppliers save a buyer's evidence requirements with the source and effective date. | The same buyer-specific rule changes the recommended action across several cases. |
 | FS-003 | Import a selected email thread and preserve message order, quoted replies and attachment references. | Pilot timings show that collecting correspondence takes most of the investigation time. |
 
+### FS-004 · Open an approved email in the user's mail app
+
+Scheduled for [P5.5](docs/PLAN.md). After approval, offer **Open in email app** with the subject and body already filled in. Use a [mailto link](https://www.rfc-editor.org/info/rfc6068/). Gmail opens when configured as the handler. The operator checks the sending account, adds any attachments and presses Send.
+
+Keep direct Gmail draft creation open for later if customers need a saved draft in a specific mailbox, attachments or replies in an existing thread. Evaluate [Gmail permissions](https://developers.google.com/workspace/gmail/api/auth/scopes) and consent before adding account access. Track mailbox import separately under FS-003.
+
 ## Deferred fixes
 
 No deferred fixes recorded yet. For each issue, include a minimal synthetic example, expected and observed behaviour, impact, and a regression check. Keep release blockers visible in the active plan.
