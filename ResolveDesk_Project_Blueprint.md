@@ -2,10 +2,12 @@
 
 **A detailed plan for an evidence-backed invoice exception and payment-resolution workspace**  
 **Prepared:** 29 December 2026  
-**Intended build time:** 2–4 weeks  
+**Original time estimate:** 2–4 weeks for an initial prototype<br>
 **Primary stack:** Python, FastAPI, LangGraph, MongoDB  
 **AI infrastructure preference:** Free tiers and open models wherever practical  
 **Status:** Product hypothesis and portfolio build plan — not a validated business or legal product
+
+> **Planning update · 30 December 2026.** Start with the [live phased plan](docs/PLAN.md) and [product design](docs/design.md). They supersede the original schedule, suggested endpoints and illustrative records below. The first release uses a controlled synthetic catalogue, Qdrant and embeddings. Real supplier uploads belong to the later private pilot. See the [research brief](docs/research.md), [decision records](docs/adr/README.md) and [engineering instructions](AGENTS.md).
 
 ---
 
@@ -263,8 +265,8 @@ The first version is **supplier-side**. It does not need to serve both buyer and
 3. **Reconciliation:** show comparisons between PO, invoice and delivery evidence.
 4. **Investigation:** explain likely blockers and evidence gaps.
 5. **Next action:** recommend a small set of sensible next steps.
-6. **Approval:** let a human approve or reject a proposed external action.
-7. **Correspondence:** draft an email or response for review.
+6. **Correspondence:** prepare a buyer email and separate supplier and buyer summaries.
+7. **Approval:** review the exact contents of each output before export.
 8. **Case timeline:** show what happened, when and why.
 9. **Evidence package:** export a summary with document references and supporting evidence.
 
@@ -299,7 +301,11 @@ The PO and invoice values appear to match. The delivery challan is present. A bu
 - It must not infer a payment due date if the payment terms or invoice date are unavailable.
 - It must not invent an AP contact name, submission date, delivery date or buyer entity.
 
-The example should visibly distinguish **missing evidence** from **evidence that something did not happen**. Not finding a GRN is not proof that no GRN exists.
+### What happens when evidence changes?
+
+Add GRN-77 showing 100 units received and 90 accepted. The old draft asking for a GRN expires. The new review must cite the 10 units under inspection and ask about their status. A later acceptance message can resolve that question while payment remains unconfirmed. See the [revision walkthrough](docs/design.md).
+
+In revision 1, distinguish **missing evidence** from **evidence that something did not happen**. Not finding a GRN is not proof that no GRN exists.
 
 ---
 
@@ -333,13 +339,13 @@ The example should visibly distinguish **missing evidence** from **evidence that
 **Resolution and approval**
 - Recommend a next action.
 - Draft a buyer email.
-- Pause for human approval before sending or exporting an external action.
+- Require approval of each exact output before release. Delivery stays with the supplier.
 - Resume the same workflow after approval or new evidence.
 
 **Audit and export**
 - Show a case timeline.
 - Record extraction, validation, agent and approval events.
-- Export a PDF or Markdown/HTML case summary with evidence references.
+- Export the internal case summary, buyer evidence summary and buyer email separately.
 
 ### 6.2 Useful but optional if time remains
 
@@ -476,11 +482,15 @@ The recommendation should contain:
 - Risk or uncertainty.
 - Whether human approval is required.
 
-### Step 8 — Human approval
+### Step 8 — Prepare the review copies
+
+Prepare the internal case summary, a buyer-safe evidence summary and a short email. Include only verified facts in buyer-facing text. Omit unknown details or ask for clarification. Show a separate preview for each audience.
+
+### Step 9 — Human approval
 
 The workflow pauses and displays an approval card. The user can:
 
-- Approve the recommendation.
+- Approve an individual output for export.
 - Reject it with a reason.
 - Edit the proposed email.
 - Add missing evidence.
@@ -488,11 +498,7 @@ The workflow pauses and displays an approval card. The user can:
 
 The graph should resume from its saved state. It should not restart the entire process and repeat every model call.
 
-### Step 9 — Draft correspondence
-
-The correspondence component generates a short, polite email using only facts supported by the case. It must use placeholders for missing details, not invented information.
-
-In the MVP, the email is copied or downloaded by the user. Sending can be added later, but it must still require explicit approval.
+Editing one output requires a new review of that output. Changed evidence or a changed shared recommendation invalidates all three. The supplier handles delivery.
 
 ### Step 10 — New information arrives
 
@@ -502,7 +508,7 @@ The workflow should re-run only the relevant checks. It should preserve previous
 
 ### Step 11 — Export the case package
 
-The user can export:
+The internal supplier summary can include the following information. The separate buyer summary and email follow the [audience-specific export rules](docs/design.md).
 
 - Case overview.
 - Invoice and PO identifiers.
@@ -533,12 +539,13 @@ flowchart TD
     G --> H
     E --> I[Resolution Recommendation]
     H --> I
-    I --> J{Human Approval}
-    J -->|Approved| K[Correspondence Draft]
+    I --> K[Prepare Three Separate Previews]
+    K --> J{Human Approval Per Output}
+    J -->|Approved| X[Release Exact Approved Output]
     J -->|Need More Evidence| L[Request Missing Information]
     J -->|Rejected| M[Record Rejection Reason]
     L --> F
-    K --> N[Case Timeline and Evidence Package]
+    X --> N[Case Timeline and Evidence Package]
     M --> N
     N --> O[MongoDB Audit Events]
     D --> P[Private Object Storage]
@@ -557,9 +564,9 @@ flowchart TD
 | `retrieve_evidence` | Find exact and semantically relevant evidence | Embeddings/search, not necessarily an LLM |
 | `investigate_exception` | Explain likely blocker and evidence gaps | Yes |
 | `recommend_resolution` | Recommend the next action from allowed options | Yes, constrained output |
-| `human_approval` | Pause for user review | No |
 | `draft_correspondence` | Prepare a fact-grounded email | Yes |
 | `generate_case_summary` | Create an exportable summary | Yes, with cited evidence |
+| `human_approval` | Pause for review of each preview | No |
 
 Do not turn every node into an independent autonomous agent. Some are ordinary Python functions. Use an agent only when interpretation, planning or a choice between permitted tools is genuinely required.
 
@@ -600,22 +607,21 @@ Do not turn every node into an independent autonomous agent. Some are ordinary P
 A Pydantic model could conceptually contain:
 
 ```python
+from pydantic import BaseModel, Field
+
+
 class InvoiceCaseState(BaseModel):
+    """Keep versioned references in the checkpoint for one investigation."""
+
     tenant_id: str
     case_id: str
-    invoice_id: str | None = None
-    document_ids: list[str] = []
-    extracted_records: list[dict] = []
-    validation_results: list[dict] = []
-    exception_codes: list[str] = []
-    retrieved_evidence: list[dict] = []
-    investigation: dict | None = None
-    recommendation: dict | None = None
-    approval_status: str = "not_required"
-    approval_id: str | None = None
-    correspondence_draft: dict | None = None
-    current_step: str = "created"
-    errors: list[dict] = []
+    run_id: str
+    evidence_revision: int
+    rule_result_ids: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+    investigation_id: str | None = None
+    review_packet_ids: dict[str, str] = Field(default_factory=dict)
+    error_codes: list[str] = Field(default_factory=list)
 ```
 
 This is an illustrative shape, not a final schema. In a real implementation, use typed nested models and avoid storing unbounded document text in the graph state. Store references to documents and extracted data instead.
@@ -624,9 +630,9 @@ This is an illustrative shape, not a final schema. In a real implementation, use
 
 A robust approval flow should work like this:
 
-1. Graph prepares a recommendation and draft.
+1. Graph prepares a recommendation and separate review packets.
 2. Graph writes a durable checkpoint.
-3. Graph pauses and records an approval request.
+3. Each output pauses independently for review of its exact contents.
 4. User approves, rejects or edits the request.
 5. Backend verifies the user is allowed to act on that tenant and case.
 6. Backend records the approval event.
@@ -1153,6 +1159,8 @@ Report the actual results, including failures. A transparent evaluation report i
 
 ## 16. Four-week implementation plan
 
+> Historical estimate. Use the [current plan and release criteria](docs/PLAN.md) for execution and progress.
+
 The aim is a working end-to-end MVP by the end of Week 3, followed by reliability and portfolio polish in Week 4. The schedule assumes focused work and reuse of familiar libraries; it is not a promise that every optional feature will fit.
 
 ### Week 1 — Backend foundation and document processing
@@ -1262,6 +1270,8 @@ A strong repository should contain:
 - At least three Architecture Decision Records (ADRs).
 
 ### 17.2 Suggested ADRs
+
+The topics below are the original suggestions. Use the [ADR register](docs/adr/README.md) for current numbering, status and consequences.
 
 **ADR 001 — Deterministic checks versus LLM reasoning**
 
@@ -1509,7 +1519,7 @@ The MVP is ready to show when all of the following are true:
 
 ## 22. Example buyer follow-up email
 
-This example uses the synthetic invoice scenario from Section 5. It intentionally avoids claiming that the buyer received the goods. It says that a delivery challan is attached and asks the buyer to confirm the GRN status.
+This example uses the synthetic invoice scenario from Section 5. It asks for GRN confirmation and offers supporting documents.
 
 **Subject:** Request for GRN confirmation — Invoice INV-2026-104 / PO-104
 
@@ -1517,7 +1527,7 @@ Dear Accounts Payable Team,
 
 I am following up regarding **Invoice INV-2026-104** for **₹8,00,000**, submitted against **Purchase Order PO-104**.
 
-We have attached the invoice, purchase order and delivery challan (**DC-104**) for your reference. In your previous communication, you mentioned that GRN confirmation was required before the invoice could proceed.
+Your earlier message requested GRN confirmation. We can provide the invoice, purchase order and delivery challan (**DC-104**) if helpful.
 
 Could you please confirm whether the goods receipt has been recorded in your system? If a GRN has already been generated, please share the GRN number or a copy for our records. If any additional document or clarification is required from our side, please let us know so that we can provide it.
 
@@ -1622,7 +1632,7 @@ The research snapshot in this document was checked on **29 December 2026**. Prov
 
 Build ResolveDesk as a **focused invoice-exception investigation and evidence-preparation product**, not as a general accounts-receivable platform.
 
-Start with one difficult but common case: a supplier has an invoice, PO, delivery document and a buyer email, but the invoice cannot move forward because something is missing or unclear. Make the application explain the issue with traceable evidence, recommend the next step, pause for approval and produce a professional email and case package.
+Start with one supplier who has an invoice, PO, delivery document and a buyer email. Explain the issue with traceable evidence, recommend the next step, prepare audience-specific previews and pause for approval before releasing each output.
 
 The strongest technical story is the separation of responsibilities:
 
