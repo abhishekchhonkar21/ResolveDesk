@@ -84,6 +84,10 @@ Each rule emits a stable code, compared values, source references, version and o
 
 Generate separate audience-specific views from structured records. Apply a strict allowlist to each buyer view. No combined download. Show the audience, revision and date on each preview. Bind approval to the exact rendered bytes. A change to one output invalidates that output. A shared fact, action or evidence change invalidates all three. Downloading one never changes the status of the other two. Previously downloaded copies cannot be recalled.
 
+### Email handoff
+
+After email approval, offer **Open in email app**, **Copy** and **Download**. The first option asks the configured mail handler to open a new draft. Show the intended recipient or indicate that the user must add one. Remind the operator to verify the sending account and attach any approved buyer summary manually. The timeline can confirm a handoff request only. Edits made in the mail app are outside ResolveDesk's review history. See [FS-004](../FUTURESCOPE.md).
+
 ## Product questions to resolve with suppliers
 
 Which exception recurs often enough to justify intake? Which evidence can leave the supplier's network? Does one authorised operator approve their own draft or is a second person required? What are acceptable retention and response times? Record findings against [discovery tasks](PLAN.md) before opening the pilot. The demo assumes a single operator can review their own work.
