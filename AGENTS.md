@@ -22,6 +22,47 @@ Respect the user's current scope, explicit decisions and higher-priority instruc
 3. Stay within the requested phase and task. Research and design requests produce documentation. Begin product implementation when requested. State any assumptions that change user-visible behaviour, cost, privacy or scope.
 4. Define a small observable outcome and how to verify it. For a complex change, identify affected paths, interfaces, failure cases, dependencies and rollback before editing. Ask about consequential ambiguity that the repository cannot resolve.
 
+## Git workflow
+
+Use `abhishekchhonkar21/ResolveDesk` on GitHub and authenticate as `abhishekchhonkar21`. Verify the remote, identity, working tree and branch before publishing. Fetch current refs before branching or merging. If a shared branch has diverged, reconcile the history and rerun checks. Never force-push shared branches.
+
+| Branch | Start from | Purpose and merge target |
+|---|---|---|
+| `main` | Production | Accept tested releases from `Release_x.y.z` only. |
+| `develop` | Initially `main` | Integrate completed work. Use this branch whenever the team says “dev”. |
+| `feature/<task>-<short-name>` | Latest `develop` | One branch per feature. Merge into `develop` after verification. |
+| `fix/<short-name>` or `docs/<short-name>` | Latest `develop` | Isolate fixes, small upgrades and documentation. Merge into `develop`. |
+| `Release_x.y.z` | Tested `develop` commit | Stabilise the selected scope, verify and merge into `main`. Preserve the capital R and underscore. |
+
+1. Start each task on its own branch, for example `feature/p2-5-match-receipts`. Keep commits focused. Review the complete diff and run the relevant checks before merging. Use a merge commit for integrating work into `develop` and releases into `main` so GitHub retains the branch history.
+2. After integrating a new feature, cut a release branch from the verified `develop` revision. Use a patch release for fixes or minor upgrades. Check the full change set since the last production version. A release includes everything reachable from the selected commit. Keep unrelated work out of the release.
+3. Limit release-branch changes to stabilisation fixes and release notes. Retest the exact candidate after each change. Merge the latest verified candidate for the intended version into `main`. Record the production merge with an annotated `vX.Y.Z` tag. A deployment follows the authorisation and checks in the [delivery plan](docs/PLAN.md).
+4. Sync `main` back into `develop` after release so release fixes reach future work. Fast-forward when possible. If development advanced, merge and verify both sets of changes. Confirm the intended remote refs after pushing.
+
+### Version numbers
+
+Use the last production version as the baseline. Increment the highest component affected and reset lower components to zero. Confirm the first version with the owner when cutting the first release. Documentation alone does not require a release.
+
+| Change | Component | Example from 1.4.2 |
+|---|---|---|
+| Major product version | x | `Release_2.0.0` |
+| New feature | y | `Release_1.5.0` |
+| Fix or minor upgrade | z | `Release_1.4.3` |
+
+### Commit and merge messages
+
+- Write an imperative `type(scope): summary` subject describing the outcome. In the body explain the problem, the change and the checks actually run. Reference the relevant plan task, ADR or GitHub issue when available. Include migration or compatibility impact when relevant.
+- Name the source, target and outcome in every merge subject. In the body summarise included work, verification results and any conflict resolutions. For a release include the version, changes since production, deployment considerations and rollback steps. Carry this context into the GitHub PR description and final merge message when using a PR.
+- Keep messages searchable and safe for the public repository. Avoid generic messages such as “updates” or “merge branch”. Never include customer data, credentials or invented test results.
+
+Example subjects
+
+```text
+feat(reconciliation): match partial receipts by PO line (P2.5)
+merge(develop): integrate feature/p2-5-match-receipts into develop for partial deliveries
+release(main): merge Release_1.5.0 into main with partial receipt matching
+```
+
 ## Engineering standards
 
 - Use Python 3.13 in the project `.venv`. Use the pinned dependency workflow when it exists. Keep runtime, CI and local checks aligned. Verify library capabilities and licences before committing to a dependency. Avoid adding infrastructure for hypothetical scale.
@@ -75,4 +116,4 @@ Respect the user's current scope, explicit decisions and higher-priority instruc
 - Review the diff for unrelated work, secrets and accidental generated files. For changed behaviour update the owning design, tests and relevant API or setup instructions. For a durable trade-off write or supersede an ADR. For model, prompt, rule or index changes record comparative results and failure examples.
 - Update [the plan](docs/PLAN.md) with completed task IDs, evidence, blockers and next action. Check off only verified outcomes. Use evidence for claims of quality, performance and readiness. Keep durable policies here, task progress in the plan and implementation facts in the relevant reference documents.
 - Record ideas and deferred fixes in [future scope](FUTURESCOPE.md). Reuse existing IDs for related findings. Keep release blockers in the active plan and link scheduled items to their task IDs.
-- Scope commits to the task. Confirm destination and identity before publishing. Use the personal GitHub account `abhishekchhonkar21` for this repository. Respect the user's requested Git workflow and publication scope.
+- Follow the [Git workflow](#git-workflow) for branch selection, commit messages, integration and releases.
