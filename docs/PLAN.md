@@ -11,6 +11,7 @@ Version 0.1 · 30 December 2026 · Proposed for review · **Current phase P0, re
 This is the task and status register. The design defines observable behaviour. ADRs record durable choices. The blueprint captures the original rationale. If they disagree, apply the latest owner decision and reconcile the affected documents before work continues.
 
 - Start with the first unblocked task in the active phase. For a substantial task, specify files, contracts, examples and a focused verification command before coding. Implement one observable behaviour at a time. Keep the branch usable after each change.
+- Follow the [Git workflow](../AGENTS.md#git-workflow). Branch from `develop`, reference the task ID in commits and merge completed work back into `develop`. Promote tested releases to production `main` through `Release_x.y.z`.
 - Check a task only after its stated outcome has evidence. Append a test, report or commit reference. Mark blocks inline with a reason and next action. At handoff update phase, next task and unresolved decisions. Never infer completion from elapsed time.
 - Record changes below with impact on downstream work. New durable decisions receive an ADR. When an incident or evaluation exposes a gap, add the smallest reproducing case before changing behaviour. Keep previous benchmark results with their original configuration.
 - Review [future scope](../FUTURESCOPE.md) at phase boundaries. When an idea or deferred fix is scheduled, link its ID to the new task and add a verification criterion.
