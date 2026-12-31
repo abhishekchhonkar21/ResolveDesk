@@ -1,8 +1,8 @@
 # ResolveDesk delivery plan
 
-Version 0.1 · 30 December 2026 · Proposed for review · **Current phase P0, research and design.** No implementation has started.
+Version 0.1 · 31 December 2026 · **P0 planning complete.** No implementation has started.
 
-**Next task — P0.4.** Continue demand discovery for document-resolvable invoice exceptions. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
+**Next task — P1.1.** Once the owner authorises engineering, prove the local transaction, checkpoint restore and filtered vector query. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
 
 [Product design](design.md) · [Research](research.md) · [Architecture](architecture.md) · [Security](security.md) · [Evaluation](evaluation.md) · [ADRs](adr/README.md) · [Working agreement](../AGENTS.md) · [Original context](../ResolveDesk_Project_Blueprint.md)
 
@@ -15,7 +15,7 @@ This is the task and status register. The design defines observable behaviour. A
 - Check a task only after its stated outcome has evidence. Append a test, report or commit reference. Mark blocks inline with a reason and next action. At handoff update phase, next task and unresolved decisions. Never infer completion from elapsed time.
 - Record changes below with impact on downstream work. New durable decisions receive an ADR. When an incident or evaluation exposes a gap, add the smallest reproducing case before changing behaviour. Keep previous benchmark results with their original configuration.
 - Review [future scope](../FUTURESCOPE.md) at phase boundaries. When an idea or deferred fix is scheduled, link its ID to the new task and add a verification criterion.
-- Each phase assumes the preceding exit check unless explicitly independent. Discovery can run alongside engineering. P0.4 gates the real pilot. P3 retrieval and P4 execution can evolve independently after P2 contracts stabilise. P5 integrates them. Estimate remaining time after P4 using measured throughput and open risks.
+- Each phase assumes the preceding exit check unless explicitly independent. Discovery can run alongside engineering. Direct supplier fieldwork and data-handling approval in P7.1 gate the real pilot. P3 retrieval and P4 execution can evolve independently after P2 contracts stabilise. P5 integrates them. Estimate remaining time after P4 using measured throughput and open risks.
 
 | Phase | Demonstration | Depends on |
 |---|---|---|
@@ -26,18 +26,18 @@ This is the task and status register. The design defines observable behaviour. A
 | P4 | Durable approval and safe recovery after new evidence | P2, P3 for end-to-end check |
 | P5 | Complete browser workflow with three separate exports | P3 and P4 |
 | P6 | Reproducible benchmark and public synthetic deployment | P5 |
-| P7 | Private supplier trial with measurable outcome | P0.4 and P6 |
+| P7 | Private supplier trial with measurable outcome | P0.4, P6 and direct supplier fieldwork |
 
 ## P0 · Validate the problem and define truth
 
-**Owner work.** The product owner validates assumptions with suppliers. Engineering maintains synthetic scenarios, evidence rules and measurement criteria. No customer records enter the repository.
+**Owner work.** The product owner validates assumptions with suppliers before the private pilot. Engineering maintains synthetic scenarios, evidence rules and measurement criteria. No customer records enter the repository.
 
 - [x] **P0.1 — Walk the three revisions.** The product owner approved the [INV-2026-104 walkthrough](design.md#worked-example--inv-2026-104) and [unreadable-file rule](design.md#decisions-the-software-must-make-consistently) on 31 December 2026. The walkthrough records each buyer statement, supported fact, uncertainty, permissible question, forbidden conclusion and superseded output.
 - [x] **P0.2 — Validate the evidence rubric.** A [source-only independent desk review](evaluation.md#p02-desk-review) checked the GRN case, offsetting prices and unclear rejection. The rubric records allowed alternatives, the unreadable-file decision and assumptions about order, line identity, dates and rounding. Verify actual source bytes and locators in P2.
 - [x] **P0.3 — Freeze the first scope.** [ADR 005](adr/005-synthetic-demo-scope.md) records the proposed ADRs’ disposition, catalogue-only input, the three export allowlists and acceptance examples, initial resource limits, and three development templates selected with the holdout untouched. P1.4 measures the envelope and P3.4 verifies the live route before it is enabled.
-- [ ] **P0.4 — Test demand.** Conduct the five [supplier interviews](research.md). Measure preparation effort and access constraints. Record aggregate findings, contradictory examples and whether to proceed, narrow the segment or revisit intake. Keep this open while building with synthetic inputs if access takes time.
+- [x] **P0.4 — Assess the problem through public desk research.** The owner directed public research because suppliers were unavailable. The [desk review](research.md#p04--public-evidence-review) records five public accounts, counterexamples, access and effort signals and a decision to proceed with the narrow synthetic demo. Direct interviews, preparation-time evidence and willingness to try the workflow remain P7.1 criteria.
 
-**Exit for engineering.** A reviewer can label the three cases, explain the evidence needed to change the outcome and describe who may see each export. Owner has requested implementation. Until then, stay in planning.
+**Exit for engineering.** The [reviewed rubric](evaluation.md#p02-desk-review) and [scope record](adr/005-synthetic-demo-scope.md) define the three cases, the evidence that changes their outcomes and who may see each export. Engineering starts when the owner requests implementation.
 
 ## P1 · Prove the operating assumptions
 
@@ -111,7 +111,7 @@ This is the task and status register. The design defines observable behaviour. A
 
 ## P7 · Validate a private supplier pilot
 
-- [ ] **P7.1 — Decide whether to proceed.** Review P0.4, secure a willing supplier, confirm the measurable task and agree data-handling terms, roles and escalation owner. Stop real-data onboarding if there is no viable use case or permissible data path.
+- [ ] **P7.1 — Decide whether to proceed.** Review P0.4 and conduct five [consented interviews across at least three suppliers](research.md#direct-fieldwork-before-the-private-pilot). Record preparation effort, evidence access, counterexamples and willingness to try the workflow. Secure a willing supplier, confirm the measurable task and agree data-handling terms, roles and escalation owner. Stop real-data onboarding if there is no viable use case or permissible data path.
 - [ ] **P7.2 — Rehearse in isolation.** Provision a separate environment, managed identity, audited roles, retention, private uploads, actual reviewer edits, revocation and approved processor routing. Test with synthetic data first. Complete the [entry checklist](security.md) and a backup restore with deletions reapplied.
 - [ ] **P7.3 — Observe supervised use.** Begin with authorised, minimised records. Run the [timed comparison](evaluation.md). Record corrections, missing formats, trust failures, total operator effort, cost and route to resolution. Pause on any critical security or factual failure.
 - [ ] **P7.4 — Decide the next investment.** Compare results with the agreed baseline. Document continue, narrow or stop, with supporting evidence. Record purge confirmation or approved retention. Add OCR, buyer policies, inbox intake or other integrations only when the recorded failure warrants them.
@@ -124,3 +124,4 @@ This is the task and status register. The design defines observable behaviour. A
 |---|---|---|
 | 30 Dec 2026 | Initial plan from blueprint, external research and owner choices | Public synthetic demo followed by private pilot. Qdrant and embeddings in release one. Separate internal summary, buyer evidence and email approvals. |
 | 31 Dec 2026 | Owner approved P0.1 | Start the independent rubric review in P0.2. Carry the unreadable-file cases, exact-source citations and approval history into fixture, recovery and browser verification. |
+| 31 Dec 2026 | Completed P0.2–P0.4 | Reviewed the evidence rubric, froze the synthetic scope and completed the owner-directed desk research. Direct validation moves to P7.1. P1.1 is next when the owner authorises engineering. |
