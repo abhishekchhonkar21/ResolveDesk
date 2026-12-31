@@ -18,6 +18,19 @@ Scheduled for [P5.5](docs/PLAN.md). After approval, offer **Open in email app** 
 
 Keep direct Gmail draft creation open for later if customers need a saved draft in a specific mailbox, attachments or replies in an existing thread. Evaluate [Gmail permissions](https://developers.google.com/workspace/gmail/api/auth/scopes) and consent before adding account access. Track mailbox import separately under FS-003.
 
+### FS-005 · Ask a case advisor
+
+**Open · Optional, unscheduled.** Let someone select a case and open a separate conversation to understand what happened, why a decision changed, what a term means or what to do next. A person taking over a case should be able to catch up without reading every attachment.
+
+**Example question** — “We found the other five chairs. Why are we still chasing payment?”
+
+**Example answer** — “The first receipt covered 95 chairs. The second covered the remaining five, so all 100 are accounted for. We still have no confirmation that accounts payable approved the invoice. Ask whether it has cleared review and when payment is expected.” Link both receipts and show when the case was last checked.
+
+- Give the advisor a dedicated skill for explaining procurement terms, reconstructing events, distinguishing earlier beliefs from current facts, surfacing contradictions and suggesting a next step in plain language.
+- Let it choose read-only tools to inspect the selected case's full authorised history on demand, search messages and documents, compare revisions, inspect calculations and trace approvals. Cite the supporting records and say when the evidence runs out.
+- Refresh the evidence revision on each question. Isolate conversations by workspace and case. Keep edits, approvals and sending in the existing human-controlled workflow.
+- Revisit if operators struggle to explain a case after reading the timeline. Compare a tool-using deep agent with a simpler cited Q&A assistant on the same handover questions. Measure answer accuracy, time to a correct next action, unsupported claims, latency and cost. Test new evidence mid-conversation and switching cases.
+
 ## Deferred fixes
 
 No deferred fixes recorded yet. For each issue, include a minimal synthetic example, expected and observed behaviour, impact, and a regression check. Keep release blockers visible in the active plan.
