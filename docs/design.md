@@ -33,11 +33,15 @@ Defer OCR automation, ERP and mailbox access, buyer logins, collections, bank de
 
 ### Worked example · INV-2026-104
 
-| Revision | Evidence | Action and assertion |
-|---|---|---|
-| 1 | PO-104 and invoice both show ₹8,00,000 on the same basis. DC-104 lists 100 units. The buyer asks for a goods receipt note (GRN). | “The buyer requested GRN confirmation. No GRN was found among the four reviewed files.” Cite the email and completed inventory. Ask the buyer to confirm the reference. No claim of receipt. |
-| 2 | GRN-77 records receipt of 100, with 90 accepted and 10 under inspection. | Supersede revision 1. Show receipt evidence and ask whether inspection is complete. A second GRN request would be wrong. |
-| 3 | A buyer reply confirms acceptance of the outstanding 10. Payment status is unstated. | Display both sources in sequence. Flag the old inspection question as addressed when the operator confirms the link. Offer a status enquiry if still needed. Only the operator closes. |
+The product owner verified these expected decisions on 31 December 2026. The source locations are [fixture requirements](evaluation.md#development-examples-for-independent-review).
+
+| Revision | Buyer statement | Supported facts and uncertainties | Operator action | Forbidden conclusion or action |
+|---|---|---|---|---|
+| 1 | M1 asks for goods receipt note (GRN) confirmation. | PO-104 and INV-2026-104 each show ₹8,00,000 on the same basis. DC-104 lists 100 dispatched units. The four readable, inspected files contain no GRN. Receipt, acceptance and payment remain unknown. | Ask whether a GRN was recorded and request its reference. Cite M1 and the inspected manifest for the scoped absence. | Claim that the buyer received the goods, that the buyer never received them or that no GRN exists. |
+| 2 | M1 is still the latest buyer message. | GRN-77 records 100 received, 90 accepted and 10 under inspection. The outcome of that inspection and payment status remain unknown. | Ask whether inspection of the remaining 10 is complete. Cite GRN-77 for the three counts. | Ask again for the GRN, claim full acceptance or claim that the invoice cleared payment review. |
+| 3 | M2 names GRN-77 and confirms that the remaining 10 were accepted. | Once the operator confirms M2 refers to the same receipt and outstanding units, GRN-77 and M2 together support acceptance of all 100. Keep the inspection outcome unresolved if the link is ambiguous. Invoice approval, payment and due date remain unknown. | Cite GRN-77 and M2 together. Ask for payment status if useful, or let the operator close with a recorded reason. | Claim that the invoice is approved, paid or due on a specific date. |
+
+Revision 1 has no earlier outputs. Each subsequent revision supersedes the prior supplier case summary, buyer evidence summary and buyer email. Expire all three prior approvals and export permissions, including email handoff. Retain previews and decisions as history. Copies already downloaded stay with the operator.
 
 **Draft at revision 1**
 
@@ -53,8 +57,8 @@ Each rule emits a stable code, compared values, source references, version and o
 
 | Situation | Outcome and next action |
 |---|---|
-| Buyer explicitly requests a GRN, all readable records lack one | `grn_requested` plus `grn_not_in_case`. Ask for a reference. Without a buyer request, record a gap only if a receipt check was expected. |
-| A relevant file failed parsing, or a scan has no usable text | Inventory incomplete. Request a readable copy. Suppress absence claims and any definitive all-clear. |
+| Buyer explicitly requests a GRN, and the completed inventory check finds none | `grn_requested` plus `grn_not_in_case`. Ask for a reference. Without a buyer request, record a gap only if a receipt check was expected. |
+| A file failed parsing, or a scan has no usable text | Show the file and mark coverage incomplete. Keep facts supported by readable sources. If the unreadable file could contain the GRN or change the next action, first ask the operator for a readable copy and suppress the affected absence claim or all-clear. If the gap is unrelated, the target invoice is clear and review policy allows it, offer a cited clarification for human review. |
 | PO for 100, invoiced 60, receipt 60 | Comparable quantities within order. Show partial billing. No conclusion on remaining order balance without prior history. |
 | Invoice for 100, receipts for 40 and 60 | Sum only distinct mapped receipt lines in the same units. Count repeated copies once. If identity or cumulative quantities are ambiguous, request allocation review. |
 | Invoice exceeds documented receipts | Show the exact gap and request other receipt evidence. Avoid attributing fault. Keep dispatch and acceptance in separate columns. |
@@ -66,6 +70,12 @@ Each rule emits a stable code, compared values, source references, version and o
 | “Rejected” with no explanation or all comparable fields match | Report known checks and unknown reason. Ask for the rejection details. Never infer approval or a release date. |
 | Unclear payment term anchor, disputed date or ambiguous day/month order | Show raw terms side by side. Omit due-date and overdue claims. |
 | Message asks to redirect payment, follow a link or bypass review | Flag for independent verification, exclude instructions from actions, and prevent export of unsafe content. |
+
+### Citations and case timeline
+
+Give each factual claim a citation to the supporting evidence in its case revision. The citation opens the authorised document version at the exact PDF page and passage, email message and excerpt, or CSV row and field. A claim that something is missing cites the inspected manifest and check coverage. Show unreadable items in that coverage. Historical citations open the source version used for the decision while it remains available and the viewer remains authorised.
+
+Show an ordered, internal timeline from the case's durable events. Record when evidence was added or corrected, who or what made the change, the old and new revisions, the evidence that changed the finding and action, and which audience-specific packets and approvals were superseded. Include review decisions, authorised downloads or email handoff requests, and close or reopen events. Keep each approval linked to its exact packet, audience and revision. After GRN-77 arrives, an operator can open the receipt citation from the timeline and trace why the earlier GRN request and approvals expired.
 
 ### Review policy
 
