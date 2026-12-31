@@ -31,6 +31,8 @@ These are expected outcomes for future synthetic files. The source labels below 
 | INV-205 · PO p.1 orders 2 A at ₹100 and 2 B at ₹150. Invoice p.1 lists 2 A at ₹150 and 2 B at ₹100. Same currency, basis and units. | Both totals ₹500. A extended delta +₹100 and B −₹100. Cite each source row. | Clarify both prices with the buyer. | “All lines agree” or asserting a confirmed rejection. |
 | INV-306 · matching invoice and PO. M3 says only “Rejected”. No receipt requirement supplied. | Cite M3. Reason unknown, no basis to single out GRN. | Ask for the reason and affected line or reference. | Assigning a cause or claiming approval from the matching totals. |
 
+For the GRN case, add a v1 variant where an unreadable file could contain the GRN. Keep the facts supported by readable sources, show incomplete coverage, suppress the missing-GRN claim and request a readable copy from the operator first. In a second variant, make the gap unrelated to the proposed clarification and keep invoice identity clear. A cited clarification may go to human review. Check that adding GRN-77 preserves the earlier review decisions as history, expires the three earlier release permissions and links the action change to the exact receipt passage.
+
 For every example, assert that the internal summary can display review history, both external outputs omit private notes, and approval of one item grants access to that item only.
 
 ## Experiment
