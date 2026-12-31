@@ -2,7 +2,7 @@
 
 Version 0.1 · 30 December 2026 · Proposed for review · **Current phase P0, research and design.** No implementation has started.
 
-**Next task — P0.2.** Have a reviewer independently choose supported actions for the three development examples in the [draft evidence rubric](evaluation.md#development-examples-for-independent-review). The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
+**Next task — P0.3.** Freeze the first scope using the reviewed development cases. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
 
 [Product design](design.md) · [Research](research.md) · [Architecture](architecture.md) · [Security](security.md) · [Evaluation](evaluation.md) · [ADRs](adr/README.md) · [Working agreement](../AGENTS.md) · [Original context](../ResolveDesk_Project_Blueprint.md)
 
@@ -33,7 +33,7 @@ This is the task and status register. The design defines observable behaviour. A
 **Owner work.** The product owner validates assumptions with suppliers. Engineering maintains synthetic scenarios, evidence rules and measurement criteria. No customer records enter the repository.
 
 - [x] **P0.1 — Walk the three revisions.** The product owner approved the [INV-2026-104 walkthrough](design.md#worked-example--inv-2026-104) and [unreadable-file rule](design.md#decisions-the-software-must-make-consistently) on 31 December 2026. The walkthrough records each buyer statement, supported fact, uncertainty, permissible question, forbidden conclusion and superseded output.
-- [ ] **P0.2 — Validate the evidence rubric.** Use the [draft label sheets](evaluation.md) for the GRN case, offsetting prices and unclear rejection. Have a reviewer independently choose acceptable next actions using only the source facts. Resolve disagreement by adding evidence or allowing alternatives. Record assumptions about order, line identity, dates and rounding.
+- [x] **P0.2 — Validate the evidence rubric.** A [source-only independent desk review](evaluation.md#p02-desk-review) checked the GRN case, offsetting prices and unclear rejection. The rubric records allowed alternatives, the unreadable-file decision and assumptions about order, line identity, dates and rounding. Verify actual source bytes and locators in P2.
 - [ ] **P0.3 — Freeze the first scope.** Review proposed ADRs, demo input restrictions, the three export allowlists, initial resource budgets and [evaluation split](evaluation.md). Select development templates without opening test labels. Record any scope change and acceptance examples here.
 - [ ] **P0.4 — Test demand.** Conduct the five [supplier interviews](research.md). Measure preparation effort and access constraints. Record aggregate findings, contradictory examples and whether to proceed, narrow the segment or revisit intake. Keep this open while building with synthetic inputs if access takes time.
 
