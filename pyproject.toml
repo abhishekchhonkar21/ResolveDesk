@@ -11,10 +11,11 @@ dependencies = [
     "qdrant-client>=1.16,<1.17",
     "fastembed>=0.7.4,<1",
     "huggingface-hub>=0.34,<2",
+    "uvicorn>=0.34,<1",
 ]
 
 [dependency-groups]
-dev = ["pytest>=9,<10", "ruff>=0.15,<1"]
+dev = ["httpx2>=2,<3", "pytest>=9,<10", "ruff>=0.15,<1"]
 
 [tool.ruff]
 target-version = "py313"
@@ -22,3 +23,4 @@ line-length = 100
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["backend/src"]

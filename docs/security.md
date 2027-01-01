@@ -20,6 +20,8 @@ Proposed controls and verification requirements · [Delivery plan](PLAN.md) · [
 
 A role confers no access outside membership. Derive scope from an authenticated server session. Check membership and capability on each request, including downloads, queued work, cached results and replay. Recheck after revocation. For the pilot, use managed OIDC with verified issuer, audience, signature, lifetime and state/nonce checks. Prefer same-origin secure, HTTP-only, SameSite cookies, CSRF tokens and origin checks on mutations. Deny wildcard credentialed CORS. Expire or rotate sessions on sign-out and role changes. [OWASP object authorisation](https://api-security.owasp.org/editions/2023/en/0xa1-broken-object-level-authorization/)
 
+The P1.2 demo case boundary stores only a digest of the opaque session cookie. It resolves a workspace from the active session before each case operation, checks expiry on access and performs a workspace-qualified lookup in MongoDB. The HTTPS cookie uses `__Host-`, `Secure`, `HttpOnly`, and `SameSite=Strict`. Loopback HTTP permits a host-only development cookie. Each write requires the configured origin. Case creation also requires a separate CSRF token bound to that session. Expired sessions cannot access their records while the later purge controls are being implemented. [CSRF guidance](https://cheatsheetseries.owasp.org/cheatsheets/Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.html)
+
 ## Threats and required evidence
 
 | Risk | Prevention and recovery | Test before enabling the surface |
@@ -61,4 +63,4 @@ Initial pilot limits for testing are 10 MiB/file, 12 files/case, 50 PDF pages/fi
 - [ ] Verify processor terms and exact provider retention, fallback, logging and training settings. Record the tested route or keep inference local/disabled. Confirm access revocation, encryption in transit and at rest, secret rotation and restoration drills.
 - [ ] Assign an incident owner and a pause switch. Set approved retention for each store and backups, confirm purge timing, define recovery objectives and pass all negative tests with synthetic data. Record reviewer and date privately.
 
-These are release requirements. No control has been tested yet.
+The [delivery plan](PLAN.md) records verification for implemented API controls. The private-pilot checklist remains a release requirement.
