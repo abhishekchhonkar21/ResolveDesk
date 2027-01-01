@@ -1,8 +1,8 @@
 # ResolveDesk delivery plan
 
-Version 0.3 · 1 January 2027 · **P1 in progress.** The local environment and first API boundary are verified.
+Version 0.4 · 1 January 2027 · **P1 in progress.** The local API and durable command path are verified.
 
-**Next task — P1.3.** Add durable command receipts, atomic events and recoverable job leases. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
+**Next task — P1.4.** Wire quality checks and measure the local resource budget. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
 
 [Product design](design.md) · [Research](research.md) · [Architecture](architecture.md) · [Security](security.md) · [Evaluation](evaluation.md) · [ADRs](adr/README.md) · [Working agreement](../AGENTS.md) · [Original context](../ResolveDesk_Project_Blueprint.md)
 
@@ -45,7 +45,7 @@ This is the task and status register. The design defines observable behaviour. A
 
 - [x] **P1.1 — Reproducible environment.** Locked Python 3.13.15 and the dependency set, pinned MongoDB, Qdrant and the CPU MiniLM artefact, and documented licences and setup in the [local guide](../README.md#local-development). A fresh locked environment on Apple Silicon passed all three [integration probes](../tests/integration/test_local_environment.py) in 19.18 seconds. The aborted transaction left neither write, a new graph restored and resumed its MongoDB-backed interrupt, and Qdrant returned only the in-scope hit after restart. Service sizing and timings remain P1.4 work.
 - [x] **P1.2 — First API boundary.** Implemented validated configuration, 24-hour demo sessions, scoped case creation/read, health checks, request IDs and redacted errors and logs. The [API suite](../tests/integration/test_api_boundary.py) verified an owner's 200 and a second workspace's 404 for the same case ID, expiry, CSRF, rejected client scope, request limits and unavailable storage. Readiness returned 200 with MongoDB available and 503 during outage and access denial, while liveness stayed 200 during the outage. The full P1 suite passed 19 tests on Apple Silicon. [Local API setup](../README.md#run-the-local-api) · [HTTP contract](architecture.md#implemented-api-boundary-p12)
-- [ ] **P1.3 — Durable commands.** Add versioned indexes, command receipt, event append, job claim/lease and retry policy. Concurrent creates with the same key return one case. A changed body fails. Kill a runner, reclaim the lease, then assert the former runner cannot publish.
+- [x] **P1.3 — Durable commands.** Added the [transactional case command and versioned queue indexes](architecture.md#durable-case-creation-p13). The [API and recovery suite](../tests/integration/test_api_boundary.py) returned one case for six concurrent requests, rejected a changed body, proved real rollback on an event-write failure, and recovered a killed claimant after the Compose services restarted. The former claimant could not publish. Tested expiry, revision fencing, bounded retries and terminal storage rejection. The full suite passed 28 tests on Apple Silicon.
 - [ ] **P1.4 — Quality checks and resource budget.** Wire formatting, lint, types, unit and integration checks into a least-privilege CI workflow. Measure cold/warm RSS, startup, query embedding and restore times on intended hardware. Reassess the [initial limits](adr/005-synthetic-demo-scope.md#initial-resource-limits) and record the deployment option and maximum model calls per session/day before enabling traffic.
 
 **Exit.** Rebuild from a clean checkout. Create two isolated cases, restart the stack, recover one interrupted command, inspect its event and trace and demonstrate an access denial. Record versions and observed limits in the setup guide.
@@ -127,3 +127,4 @@ This is the task and status register. The design defines observable behaviour. A
 | 31 Dec 2026 | Completed P0.2–P0.4 | Reviewed the evidence rubric, froze the synthetic scope and completed the owner-directed desk research. Direct validation moves to P7.1. P1.1 is next when the owner authorises engineering. |
 | 1 Jan 2027 | Completed P1.1 | Verified the local environment, rollback, checkpoint recovery and scoped vector query. P1.2 is next. |
 | 1 Jan 2027 | Completed P1.2 | Verified session isolation and normal and degraded health responses. P1.3 is next. |
+| 1 Jan 2027 | Completed P1.3 | Verified atomic case commands, repeat requests and worker recovery. P1.4 is next. |

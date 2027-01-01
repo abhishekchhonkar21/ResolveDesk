@@ -26,16 +26,30 @@ from resolvedesk.api.http import (
     storage_unavailable,
 )
 from resolvedesk.api.settings import Settings
-from resolvedesk.cases.demo import SESSION_AGE, DemoCases, Scenario, Session, StorageUnavailable
+from resolvedesk.cases.demo import (
+    SESSION_AGE,
+    DemoCases,
+    IdempotencyConflict,
+    Scenario,
+    Session,
+    StorageUnavailable,
+)
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 TOKEN = re.compile(r"[A-Za-z0-9_-]{43}")
+COMMAND_KEY = re.compile(r"[A-Za-z0-9_-]{1,128}")
 ORIGIN_HEADER = {"name": "Origin", "in": "header", "required": True, "schema": {"type": "string"}}
 CSRF_HEADER = {
     "name": "X-CSRF-Token",
     "in": "header",
     "required": True,
     "schema": {"type": "string"},
+}
+COMMAND_HEADER = {
+    "name": "Idempotency-Key",
+    "in": "header",
+    "required": True,
+    "schema": {"type": "string", "minLength": 1, "maxLength": 128},
 }
 
 
@@ -137,11 +151,12 @@ def register_demo_routes(app: FastAPI, settings: Settings) -> None:
     @demo_router.post(
         "/cases",
         status_code=201,
-        responses={status: {"model": ErrorBody} for status in (401, 403, 413, 415)},
-        openapi_extra={"parameters": [ORIGIN_HEADER, CSRF_HEADER]},
+        responses={status: {"model": ErrorBody} for status in (401, 403, 409, 413, 415)},
+        openapi_extra={"parameters": [ORIGIN_HEADER, CSRF_HEADER, COMMAND_HEADER]},
     )
     async def create_case(
         payload: CaseInput,
+        request: Request,
         response: Response,
         demo: Demo,
         session: CurrentSession,
@@ -155,7 +170,15 @@ def register_demo_routes(app: FastAPI, settings: Settings) -> None:
             or not compare_digest(csrf_token, session.csrf_token)
         ):
             raise ApiError("csrf_denied")
-        case = await demo.create_case(session, payload.scenario_id)
+        keys = request.headers.getlist("Idempotency-Key")
+        if len(keys) != 1 or COMMAND_KEY.fullmatch(keys[0]) is None:
+            raise ApiError("invalid_idempotency_key")
+        try:
+            case = await demo.create_case(
+                session, payload.scenario_id, keys[0], request.state.request_id
+            )
+        except IdempotencyConflict as conflict:
+            raise ApiError("idempotency_conflict") from conflict
         response.headers["Location"] = f"/v1/cases/{case.id}"
         return CaseView.model_validate(case)
 
@@ -196,7 +219,10 @@ def create_app(
         except (ConfigurationError, InvalidURI, ValueError):
             raise RuntimeError("Invalid ResolveDesk MongoDB connection settings") from None
         async with client:
-            app.state.demo_cases = DemoCases(MongoDemoStore(client[settings.mongo_database]), clock)
+            store = MongoDemoStore(
+                client[settings.mongo_database], settings.mongo_timeout_ms / 1000
+            )
+            app.state.demo_cases = DemoCases(store, clock)
             yield
 
     app = FastAPI(
