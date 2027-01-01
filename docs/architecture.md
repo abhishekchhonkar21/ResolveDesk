@@ -121,3 +121,18 @@ Prefix `/v1`. Opaque IDs, UTC timestamps, decimal strings and cursor pagination.
 | POST /cases/{id}/close, POST /cases/{id}/reopen, DELETE /cases/{id} | Record lifecycle change or accept a purge request |
 
 Use 201 for creation, 202 for queued work, 401 for absent identity, 403 for denied in-scope capability, 404 for out-of-scope objects, 409 for a stale business decision or reused key, 412 for failed version preconditions, 413/415/422 for invalid intake and 429 for exhausted budgets. Clients reload on conflicts and never silently resubmit a decision.
+
+### Implemented API boundary (P1.2)
+
+The API issues a fresh 24-hour session and workspace on each successful session creation. Both writes require `application/json`, an exact configured `Origin`, and at most 4 KiB of body. Case creation also requires the CSRF token for the active session in `X-CSRF-Token`.
+
+| Route | Result |
+| --- | --- |
+| `POST /v1/demo/sessions` | Accept `{}`. Return expiry and a CSRF token with the session cookie. |
+| `GET /v1/me` | Return expiry and the CSRF token for the active session. |
+| `POST /v1/cases` | Accept exactly `scenario_id` from `grn`, `offsetting-prices`, or `unclear-rejection`. Create a case with a server-generated ID, `collecting` lifecycle, state version 1 and evidence revision 0. |
+| `GET /v1/cases/{case_id}` | Read the case under the active session's workspace. A valid ID for a foreign or missing case returns the same `404 case_not_found`. |
+| `GET /health/live` | Return `200 {"status":"live"}` from the running API. |
+| `GET /health/ready` | Return `200 {"status":"ready","storage":"ready"}` when MongoDB reports a writable primary and both app collections are readable. If these checks fail, return `503 {"status":"degraded","storage":"unavailable"}`. |
+
+The API generates `X-Request-ID` and uses `Cache-Control: no-store`. Error responses use `code`, `message` and `request_id`. MongoDB's unique `_id` index keys sessions by cookie digest and cases by the pair `workspace_id`, `case_id`. P1.3 adds durable command receipts, idempotency and index migrations. P2 adds source intake.

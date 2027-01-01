@@ -30,6 +30,32 @@ Check service health with `docker compose ps` and inspect startup with `docker c
 - **LangGraph checkpoint restore.** A synthetic review pauses at an interrupt with a goods receipt reference. A freshly compiled graph and new MongoDB client restore the pending review and resume it to completion after MongoDB restarts.
 - **Qdrant filtering.** FastEmbed produces 384-dimensional vectors on the CPU. After Qdrant restarts, an unfiltered query finds three closer distractors. The filtered query returns only the record in the requested tenant, case and index generation.
 
+## Run the local API
+
+From the repository root, install the locked environment and start MongoDB and the API.
+
+```sh
+uv sync --locked
+docker compose up -d --wait mongo
+uv run --locked uvicorn resolvedesk.api.app:create_app --factory --app-dir backend/src \
+  --host 127.0.0.1 --port 8000 --log-config backend/logging.json --no-access-log
+```
+
+Open `http://127.0.0.1:8000/docs` to inspect the contract. The settings below are optional environment variables. The browser and API use the same origin.
+
+| Variable | Local default |
+| --- | --- |
+| `RESOLVEDESK_ORIGIN` | `http://127.0.0.1:8000` |
+| `RESOLVEDESK_MONGO_URI` | `mongodb://127.0.0.1:27047/?replicaSet=rs0&directConnection=true` |
+| `RESOLVEDESK_MONGO_DATABASE` | `resolvedesk_demo` |
+| `RESOLVEDESK_MONGO_TIMEOUT_MS` | `1500` |
+
+Send `POST /v1/demo/sessions` with a JSON object `{}` and the configured `Origin`. Keep the issued cookie and the returned `csrf_token`. Send `POST /v1/cases` with the same origin, cookie, token in `X-CSRF-Token`, and a body such as `{"scenario_id":"grn"}`. Fetch the returned `Location` with the same cookie. `GET /v1/me` returns expiry and the CSRF token for the current session. The cookie travels automatically in a same-origin browser. When using a separate HTTP client, use a separate cookie jar for each demo session.
+
+An active second session gets `404 case_not_found` when it requests that location. A missing or expired session gets `401 session_required`. The case starts in `collecting` at evidence revision 0. [The API boundary contract](docs/architecture.md#implemented-api-boundary-p12) records the endpoints, settings and readiness behavior.
+
+Run `uv run --locked pytest -v tests/integration/test_api_boundary.py` for the MongoDB-backed API checks.
+
 ## Dependency choices
 
 `uv.lock` pins the Python packages and `compose.yaml` pins both service images by digest.
@@ -37,6 +63,7 @@ Check service health with `docker compose ps` and inspect startup with `docker c
 | Components | Role | License |
 | --- | --- | --- |
 | FastAPI, Pydantic | API boundary and typed schemas | MIT |
+| Uvicorn, HTTPX2 | Local ASGI server and HTTP integration test client | BSD-3-Clause for Uvicorn, BSD-3-Clause and MIT for HTTPX2 |
 | PyMongo Async, MongoDB Community | Transaction client and replica-set storage | Apache-2.0 for the driver, [SSPL v1](https://www.mongodb.com/legal/licensing/community-edition) for the server |
 | LangGraph, MongoDBSaver | Interrupts and durable execution checkpoints | MIT, including the [MongoDB adapter](https://github.com/langchain-ai/langchain-mongodb) |
 | Qdrant, Qdrant client | Persistent filtered vector queries | [Apache-2.0](https://github.com/qdrant/qdrant) |
