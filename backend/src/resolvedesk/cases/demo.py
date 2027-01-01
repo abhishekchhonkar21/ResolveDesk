@@ -45,13 +45,19 @@ class StorageUnavailable(Exception):
     """The durable store could not complete an operation."""
 
 
+class IdempotencyConflict(Exception):
+    """A command key already belongs to a different request in this workspace."""
+
+
 class DemoStore(Protocol):
     """Persist demo records and read cases within a required workspace."""
 
     async def ready(self) -> bool: ...
     async def insert_session(self, digest: str, session: Session) -> None: ...
     async def find_session(self, digest: str, now: datetime) -> Session | None: ...
-    async def insert_case(self, workspace_id: UUID, case: Case) -> None: ...
+    async def create_case(
+        self, workspace_id: UUID, case: Case, key_digest: str, request_id: str
+    ) -> Case: ...
     async def find_case(self, workspace_id: UUID, case_id: UUID) -> Case | None: ...
 
 
@@ -82,11 +88,13 @@ class DemoCases:
             return session
         return None
 
-    async def create_case(self, session: Session, scenario: Scenario) -> Case:
-        """Create a case under the session's workspace."""
+    async def create_case(
+        self, session: Session, scenario: Scenario, key: str, request_id: str
+    ) -> Case:
+        """Record the case command, or replay its original result in this workspace."""
         case = Case(uuid4(), scenario, self._record_time())
-        await self.store.insert_case(session.workspace_id, case)
-        return case
+        key_digest = sha256(key.encode("ascii")).hexdigest()
+        return await self.store.create_case(session.workspace_id, case, key_digest, request_id)
 
     async def read_case(self, session: Session, case_id: UUID) -> Case | None:
         """Look up a case by the verified workspace and the requested ID."""

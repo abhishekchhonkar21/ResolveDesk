@@ -1,9 +1,14 @@
 """Verify the HTTP boundary and real MongoDB workspace isolation."""
 
+import asyncio
 import json
 import logging
+import os
+import select
 import subprocess
+import sys
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
@@ -14,15 +19,20 @@ from uuid import UUID, uuid4
 import pytest
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from pymongo import MongoClient
+from pymongo import AsyncMongoClient, MongoClient
 from pymongo.asynchronous.collection import AsyncCollection
 from pymongo.errors import OperationFailure
+from resolvedesk.adapters.mongo_jobs import MongoJobStore
 from resolvedesk.api.app import create_app
 from resolvedesk.api.settings import Settings
+from resolvedesk.worker.jobs import LEASE_DURATION, JobLease, JobOutcome, run_once
 
 ORIGIN = "https://resolvedesk.test"
 MONGO_URI = "mongodb://127.0.0.1:27047/?replicaSet=rs0&directConnection=true"
 COOKIE = "__Host-resolvedesk-demo"
+ROOT = Path(__file__).resolve().parents[2]
+COMPOSE = ["docker", "compose", "-p", "resolvedesk-p1-1", "-f", str(ROOT / "compose.yaml")]
+UP = [*COMPOSE, "up", "-d", "--wait", "--wait-timeout", "90"]
 
 
 @dataclass
@@ -35,25 +45,7 @@ class Clock:
 
 @pytest.fixture(scope="module", autouse=True)
 def mongo_service() -> None:
-    compose_file = Path(__file__).resolve().parents[2] / "compose.yaml"
-    subprocess.run(
-        [
-            "docker",
-            "compose",
-            "-p",
-            "resolvedesk-p1-1",
-            "-f",
-            str(compose_file),
-            "up",
-            "-d",
-            "--wait",
-            "--wait-timeout",
-            "90",
-            "mongo",
-        ],
-        check=True,
-        timeout=120,
-    )
+    subprocess.run([*UP, "mongo"], check=True, timeout=120)
 
 
 @pytest.fixture
@@ -89,11 +81,17 @@ def create_session(client: TestClient) -> str:
     return response.json()["csrf_token"]
 
 
-def create_case(client: TestClient, csrf_token: str) -> Response:
+def create_case(
+    client: TestClient, csrf_token: str, key: str | None = None, scenario: str = "grn"
+) -> Response:
     return client.post(
         "/v1/cases",
-        json={"scenario_id": "grn"},
-        headers={"Origin": ORIGIN, "X-CSRF-Token": csrf_token},
+        json={"scenario_id": scenario},
+        headers={
+            "Origin": ORIGIN,
+            "X-CSRF-Token": csrf_token,
+            "Idempotency-Key": key or uuid4().hex,
+        },
     )
 
 
@@ -195,7 +193,12 @@ def test_rejects_forged_scope_and_redacts_logs(
     with browser(settings, clock) as client:
         csrf = create_session(client)
         cookie = client.cookies[COOKIE]
-        headers = {"Origin": ORIGIN, "X-CSRF-Token": csrf, "X-Request-ID": sentinel}
+        headers = {
+            "Origin": ORIGIN,
+            "X-CSRF-Token": csrf,
+            "X-Request-ID": sentinel,
+            "Idempotency-Key": uuid4().hex,
+        }
         for body in (
             {"scenario_id": "grn", "tenant_id": sentinel},
             {"scenario_id": "grn", "workspace_id": sentinel},
@@ -348,3 +351,279 @@ def test_configuration_rejects_unsafe_origins(origin: str) -> None:
 def test_configuration_matches_the_serialized_browser_origin() -> None:
     assert Settings(origin="https://ResolveDesk.TEST:443").origin == ORIGIN
     assert Settings(origin="http://[0:0:0:0:0:0:0:1]:8000").origin == "http://[::1]:8000"
+
+
+def test_case_creation_replays_one_atomic_command(settings: Settings, clock: Clock) -> None:
+    with browser(settings, clock) as first, browser(settings, clock) as other:
+        csrf = create_session(first)
+        key = uuid4().hex
+        with ThreadPoolExecutor(max_workers=6) as callers:
+            results = list(callers.map(lambda _: create_case(first, csrf, key), range(6)))
+
+        assert [response.status_code for response in results] == [201] * 6
+        assert len({response.headers["Location"] for response in results}) == 1
+        assert all(response.json() == results[0].json() for response in results)
+        assert_error(
+            create_case(first, csrf, key, "offsetting-prices"), 409, "idempotency_conflict"
+        )
+        case_path = results[0].headers["Location"]
+        other_case = create_case(other, create_session(other), key)
+        assert other_case.status_code == 201
+        assert other_case.headers["Location"] != case_path
+        assert_error(other.get(case_path), 404, "case_not_found")
+
+    with MongoClient(MONGO_URI, timeoutMS=5_000) as mongo:
+        database = mongo[settings.mongo_database]
+        assert database.cases.count_documents({}) == 2
+        assert database.command_receipts.count_documents({}) == 2
+        assert database.case_events.count_documents({"kind": "case_created", "sequence": 1}) == 2
+        assert database.jobs.count_documents({"status": "pending"}) == 2
+        assert key not in str(list(database.command_receipts.find()))
+
+
+def test_failed_event_write_rolls_back_entire_case_command(
+    settings: Settings, clock: Clock
+) -> None:
+    with browser(settings, clock) as client, MongoClient(MONGO_URI, timeoutMS=5_000) as mongo:
+        csrf = create_session(client)
+        database = mongo[settings.mongo_database]
+        # Force a real duplicate-key failure on the event write inside the transaction.
+        database.case_events.create_index("kind", unique=True)
+        database.case_events.insert_one({"kind": "case_created", "fixture": True})
+        key = uuid4().hex
+        assert_error(create_case(client, csrf, key), 503, "storage_unavailable")
+        assert database.cases.count_documents({}) == 0
+        assert database.command_receipts.count_documents({}) == 0
+        assert database.case_events.count_documents({}) == 1
+        assert database.jobs.count_documents({}) == 0
+
+        database.case_events.delete_one({"fixture": True})
+        assert create_case(client, csrf, key).status_code == 201
+
+
+def test_missing_idempotency_key_cannot_create_a_case(settings: Settings, clock: Clock) -> None:
+    with browser(settings, clock) as client:
+        csrf = create_session(client)
+        response = client.post(
+            "/v1/cases",
+            json={"scenario_id": "grn"},
+            headers={"Origin": ORIGIN, "X-CSRF-Token": csrf},
+        )
+        assert_error(response, 422, "invalid_idempotency_key")
+
+    with MongoClient(MONGO_URI, timeoutMS=5_000) as mongo:
+        assert mongo[settings.mongo_database].cases.count_documents({}) == 0
+
+
+def test_crashed_runner_is_reclaimed_and_cannot_publish(
+    settings: Settings, clock: Clock, tmp_path: Path
+) -> None:
+    import asyncio
+
+    from pymongo import AsyncMongoClient
+    from resolvedesk.adapters.mongo_jobs import MongoJobStore
+    from resolvedesk.worker.jobs import LEASE_DURATION, JobOutcome
+
+    with browser(settings, clock) as client:
+        csrf = create_session(client)
+        key = uuid4().hex
+        created = create_case(client, csrf, key)
+        assert created.status_code == 201
+        case_id = UUID(created.json()["id"])
+
+        async def migrate() -> None:
+            async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+                await MongoJobStore(mongo[settings.mongo_database]).migrate()
+
+        asyncio.run(migrate())
+        # This separate process uses the real claim path and is killed before finishing.
+        lease_file = tmp_path / "lease.json"
+        process = subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                """
+import asyncio, json, sys
+from dataclasses import asdict
+from datetime import datetime
+from pathlib import Path
+from pymongo import AsyncMongoClient
+from resolvedesk.adapters.mongo_jobs import MongoJobStore
+
+async def main():
+    async with AsyncMongoClient(sys.argv[1], tz_aware=True, timeoutMS=5000) as mongo:
+        lease = await MongoJobStore(mongo[sys.argv[2]]).claim(datetime.fromisoformat(sys.argv[3]))
+        assert lease is not None
+        Path(sys.argv[4]).write_text(json.dumps(asdict(lease), default=str))
+        print("claimed", flush=True)
+        await asyncio.Event().wait()
+
+asyncio.run(main())
+""",
+                MONGO_URI,
+                settings.mongo_database,
+                clock.now.isoformat(),
+                str(lease_file),
+            ],
+            env={
+                **os.environ,
+                "PYTHONPATH": str(ROOT / "backend/src"),
+            },
+            stdout=subprocess.PIPE,
+        )
+        try:
+            assert process.stdout is not None
+            assert select.select([process.stdout], [], [], 10)[0]
+            assert process.stdout.readline() == b"claimed\n"
+        finally:
+            process.kill()
+            process.communicate(timeout=10)
+        assert process.returncode < 0
+        old = json.loads(lease_file.read_text())
+        assert UUID(old["case_id"]) == case_id
+        subprocess.run([*COMPOSE, "restart"], check=True, timeout=45)
+        subprocess.run(UP, check=True, timeout=120)
+
+        async def recover() -> None:
+            async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+                store = MongoJobStore(mongo[settings.mongo_database])
+                assert (
+                    await store.claim(clock.now + LEASE_DURATION - timedelta(milliseconds=1))
+                    is None
+                )
+                expired_at = clock.now + LEASE_DURATION
+                first = JobLease(UUID(old["workspace_id"]), case_id, old["token"], old["attempt"])
+                assert await store.publish(first, Clock(expired_at)) == JobOutcome.LEASE_LOST
+                second = await store.claim(expired_at)
+                assert second is not None and second.case_id == case_id and second.attempt == 2
+                assert await store.publish(first, Clock(expired_at)) == JobOutcome.LEASE_LOST
+                assert await store.publish(second, Clock(expired_at)) == JobOutcome.PUBLISHED
+                assert await store.publish(second, Clock(expired_at)) == JobOutcome.LEASE_LOST
+
+        asyncio.run(recover())
+        assert create_case(client, csrf, key).json() == created.json()
+        assert client.get(created.headers["Location"]).json()["state_version"] == 2
+
+    with MongoClient(MONGO_URI, timeoutMS=5_000) as mongo:
+        database = mongo[settings.mongo_database]
+        events = list(database.case_events.find().sort("sequence"))
+        assert [event["kind"] for event in events] == ["case_created", "case_initialised"]
+        assert {event["request_id"] for event in events} == {created.headers["X-Request-ID"]}
+        assert database.jobs.count_documents({"status": "succeeded", "attempts": 2}) == 1
+
+
+def test_job_retries_due_work_and_stops_after_three_attempts(
+    settings: Settings, clock: Clock
+) -> None:
+    with browser(settings, clock) as client:
+        assert create_case(client, create_session(client)).status_code == 201
+
+    async def retry_work() -> None:
+        async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+            database = mongo[settings.mongo_database]
+            store = MongoJobStore(database)
+            await store.migrate()
+            await store.migrate()
+            assert "jobs_due_v1" in await database.jobs.index_information()
+            assert "demo_sessions_workspace_v1" in await database.demo_sessions.index_information()
+            assert await database.schema_migrations.count_documents({"version": 1}) == 1
+            now = clock.now
+            for attempt, delay in [(1, timedelta(seconds=1)), (2, timedelta(seconds=2))]:
+                lease = await store.claim(now)
+                assert lease is not None and lease.attempt == attempt
+                assert await store.retry(lease, now, delay) == JobOutcome.RETRY_SCHEDULED
+                assert await store.claim(now + delay - timedelta(milliseconds=1)) is None
+                now += delay
+            last = await store.claim(now)
+            assert last is not None and last.attempt == 3
+            assert await store.claim(now + LEASE_DURATION) is None
+            assert (
+                await database.jobs.count_documents(
+                    {"status": "failed", "attempts": 3, "error_code": "lease_exhausted"}
+                )
+                == 1
+            )
+            assert await store.publish(last, Clock(now + LEASE_DURATION)) == JobOutcome.LEASE_LOST
+            assert await database.case_events.count_documents({}) == 1
+
+    asyncio.run(retry_work())
+
+
+@pytest.mark.parametrize("invalidated", ["evidence", "session"])
+def test_publish_rechecks_evidence_and_workspace(
+    settings: Settings, clock: Clock, invalidated: str
+) -> None:
+    with browser(settings, clock) as client:
+        assert create_case(client, create_session(client)).status_code == 201
+
+    async def publish_after_change() -> None:
+        async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+            database = mongo[settings.mongo_database]
+            store = MongoJobStore(database)
+            await store.migrate()
+            lease = await store.claim(clock.now)
+            assert lease is not None
+            if invalidated == "evidence":
+                await database.cases.update_one({}, {"$inc": {"evidence_revision": 1}})
+            else:
+                await database.demo_sessions.update_one({}, {"$set": {"expires_at": clock.now}})
+            assert await store.publish(lease, clock) == JobOutcome.SUPERSEDED
+            assert await database.case_events.count_documents({}) == 1
+            assert await database.jobs.count_documents({"status": "superseded"}) == 1
+
+    asyncio.run(publish_after_change())
+
+
+def test_worker_stops_after_a_permanent_publication_failure(
+    settings: Settings, clock: Clock
+) -> None:
+    with browser(settings, clock) as client:
+        assert create_case(client, create_session(client)).status_code == 201
+
+    async def run_failed_job() -> None:
+        async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+            database = mongo[settings.mongo_database]
+            store = MongoJobStore(database)
+            await store.migrate()
+            event = await database.case_events.find_one({"kind": "case_created"})
+            assert event is not None
+            scope = {"workspace_id": event["workspace_id"], "case_id": event["case_id"]}
+            await database.case_events.insert_one({"_id": {**scope, "sequence": 2}})
+            assert await run_once(store, clock=clock) == JobOutcome.FAILED
+            assert (
+                await database.jobs.count_documents(
+                    {"status": "failed", "attempts": 1, "error_code": "publication_rejected"}
+                )
+                == 1
+            )
+            assert await database.cases.count_documents({"state_version": 1}) == 1
+            assert await database.case_events.count_documents({"kind": "case_initialised"}) == 0
+
+    asyncio.run(run_failed_job())
+
+
+def test_publication_aborts_if_lease_expires_during_transaction(
+    settings: Settings, clock: Clock
+) -> None:
+    with browser(settings, clock) as client:
+        assert create_case(client, create_session(client)).status_code == 201
+
+    async def race_deadline() -> None:
+        async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+            database = mongo[settings.mongo_database]
+            store = MongoJobStore(database)
+            await store.migrate()
+            lease = await store.claim(clock.now)
+            assert lease is not None
+            moments = iter(
+                [
+                    clock.now + LEASE_DURATION - timedelta(milliseconds=1),
+                    clock.now + LEASE_DURATION,
+                ]
+            )
+            assert await store.publish(lease, lambda: next(moments)) == JobOutcome.LEASE_LOST
+            assert await database.cases.count_documents({"state_version": 1}) == 1
+            assert await database.case_events.count_documents({}) == 1
+            assert await store.claim(clock.now + LEASE_DURATION) is not None
+
+    asyncio.run(race_deadline())

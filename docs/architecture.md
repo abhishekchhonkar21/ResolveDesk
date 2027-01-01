@@ -130,9 +130,19 @@ The API issues a fresh 24-hour session and workspace on each successful session 
 | --- | --- |
 | `POST /v1/demo/sessions` | Accept `{}`. Return expiry and a CSRF token with the session cookie. |
 | `GET /v1/me` | Return expiry and the CSRF token for the active session. |
-| `POST /v1/cases` | Accept exactly `scenario_id` from `grn`, `offsetting-prices`, or `unclear-rejection`. Create a case with a server-generated ID, `collecting` lifecycle, state version 1 and evidence revision 0. |
+| `POST /v1/cases` | Accept exactly `scenario_id` from `grn`, `offsetting-prices`, or `unclear-rejection`. Require `Idempotency-Key`. Create a case with a server-generated ID, `collecting` lifecycle, state version 1 and evidence revision 0. |
 | `GET /v1/cases/{case_id}` | Read the case under the active session's workspace. A valid ID for a foreign or missing case returns the same `404 case_not_found`. |
 | `GET /health/live` | Return `200 {"status":"live"}` from the running API. |
 | `GET /health/ready` | Return `200 {"status":"ready","storage":"ready"}` when MongoDB reports a writable primary and both app collections are readable. If these checks fail, return `503 {"status":"degraded","storage":"unavailable"}`. |
 
-The API generates `X-Request-ID` and uses `Cache-Control: no-store`. Error responses use `code`, `message` and `request_id`. MongoDB's unique `_id` index keys sessions by cookie digest and cases by the pair `workspace_id`, `case_id`. P1.3 adds durable command receipts, idempotency and index migrations. P2 adds source intake.
+The API generates `X-Request-ID` and uses `Cache-Control: no-store`. Error responses use `code`, `message` and `request_id`. MongoDB's unique `_id` index keys sessions by cookie digest and cases by the pair `workspace_id`, `case_id`. P2 adds source intake.
+
+### Durable case creation (P1.3)
+
+Case creation requires one `Idempotency-Key` of 1 to 128 ASCII letters, digits, dashes or underscores. The anonymous demo session endpoint bootstraps a fresh session. Within an active workspace, a retry using the same creation key and scenario gets the original `201`, response body and location, including after the case advances. A changed scenario gets `409 idempotency_conflict`. Workspace and CSRF checks precede replay.
+
+MongoDB commits the command receipt, case, creation event and pending initialisation job together with majority write concern. A receipt stores the command and body digests plus the original response data. Event and job keys include the workspace and case. Creation and initialisation events carry the original command's request ID. Existing P1.2 cases stay readable. The migration leaves their historical events and jobs absent.
+
+The additive migration installs `jobs_due_v1` for the claim query and `demo_sessions_workspace_v1` for the worker's scope check. Apply it before running the worker. It can be rerun and does not rewrite existing cases.
+
+A worker claims one due job with a new token and a 30-second lease. When an attempt crashes, the job is claimable at the lease deadline. Transient storage failures schedule bounded exponential backoff with up to 250 ms of jitter. The third failed or expired attempt ends the job. Publication checks the token and deadline under a transactional write, then rechecks the active workspace, case state version and evidence revision. A superseded job records its outcome without publishing an event. Successful publication advances the case version and appends one durable event. This initialisation job performs no external I/O outside MongoDB.

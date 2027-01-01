@@ -24,6 +24,11 @@ ERRORS = {
     "session_required": (401, "Start a valid demo session to continue."),
     "csrf_denied": (403, "The write could not be verified."),
     "case_not_found": (404, "Case not found."),
+    "idempotency_conflict": (409, "This command key was used with a different request."),
+    "invalid_idempotency_key": (
+        422,
+        "Use an Idempotency-Key of 1 to 128 letters, digits, dashes or underscores.",
+    ),
     "route_not_found": (404, "Route not found."),
     "method_not_allowed": (405, "Method not allowed."),
     "request_too_large": (413, "The request body exceeds 4096 bytes."),

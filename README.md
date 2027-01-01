@@ -50,11 +50,22 @@ Open `http://127.0.0.1:8000/docs` to inspect the contract. The settings below ar
 | `RESOLVEDESK_MONGO_DATABASE` | `resolvedesk_demo` |
 | `RESOLVEDESK_MONGO_TIMEOUT_MS` | `1500` |
 
-Send `POST /v1/demo/sessions` with a JSON object `{}` and the configured `Origin`. Keep the issued cookie and the returned `csrf_token`. Send `POST /v1/cases` with the same origin, cookie, token in `X-CSRF-Token`, and a body such as `{"scenario_id":"grn"}`. Fetch the returned `Location` with the same cookie. `GET /v1/me` returns expiry and the CSRF token for the current session. The cookie travels automatically in a same-origin browser. When using a separate HTTP client, use a separate cookie jar for each demo session.
+Send `POST /v1/demo/sessions` with a JSON object `{}` and the configured `Origin`. Keep the issued cookie and the returned `csrf_token`. Send `POST /v1/cases` with the same origin, cookie, token in `X-CSRF-Token`, a fresh `Idempotency-Key` such as a UUID, and a body such as `{"scenario_id":"grn"}`. Reuse that key and body when retrying the same create. Fetch the returned `Location` with the same cookie. `GET /v1/me` returns expiry and the CSRF token for the current session. The cookie travels automatically in a same-origin browser. When using a separate HTTP client, use a separate cookie jar for each demo session.
 
 An active second session gets `404 case_not_found` when it requests that location. A missing or expired session gets `401 session_required`. The case starts in `collecting` at evidence revision 0. [The API boundary contract](docs/architecture.md#implemented-api-boundary-p12) records the endpoints, settings and readiness behavior.
 
 Run `uv run --locked pytest -v tests/integration/test_api_boundary.py` for the MongoDB-backed API checks.
+
+### Run the case worker locally
+
+With MongoDB running, apply the additive queue indexes before running the worker. Repeat `run-once` to process one due job at a time.
+
+```sh
+PYTHONPATH=backend/src uv run --locked python -m resolvedesk.worker migrate
+PYTHONPATH=backend/src uv run --locked python -m resolvedesk.worker run-once
+```
+
+The worker uses the API's MongoDB settings. Case creation records the work even when the worker is stopped. The first job initialises the case record and appends a correlated event. Read the [durable command contract](docs/architecture.md#durable-case-creation-p13) for retry and recovery behavior.
 
 ## Dependency choices
 
