@@ -1,0 +1,56 @@
+name: resolvedesk-p1-1
+
+services:
+  mongo:
+    image: mongo:8.0.20@sha256:098862b1339f031900ca66cf8fef799e616d6324fa41b9a263f2ec899552c1ef
+    command: ["mongod", "--replSet", "rs0", "--bind_ip_all"]
+    ports:
+      - "127.0.0.1:27047:27017"
+    volumes:
+      - mongo-data:/data/db
+    healthcheck:
+      # Initialise only an empty replica set and wait for primary election.
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --host
+        - 127.0.0.1
+        - --eval
+        - |
+          try {
+            rs.status();
+          } catch (error) {
+            if (error.codeName !== "NotYetInitialized") throw error;
+            rs.initiate({_id: "rs0", members: [{_id: 0, host: "localhost:27017"}]});
+          }
+          quit(db.hello().isWritablePrimary ? 0 : 1);
+      interval: 3s
+      timeout: 5s
+      retries: 25
+
+  qdrant:
+    image: qdrant/qdrant:v1.16.3@sha256:0425e3e03e7fd9b3dc95c4214546afe19de2eb2e28ca621441a56663ac6e1f46
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    ports:
+      - "127.0.0.1:6337:6333"
+    volumes:
+      - qdrant-data:/qdrant/storage
+    healthcheck:
+      test:
+        - CMD
+        - bash
+        - -ec
+        - |
+          exec 3<>/dev/tcp/127.0.0.1/6333
+          printf 'GET /readyz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3
+          IFS= read -r status <&3
+          [[ "$$status" == *" 200 "* ]]
+      interval: 3s
+      timeout: 3s
+      retries: 25
+
+volumes:
+  mongo-data:
+  qdrant-data:

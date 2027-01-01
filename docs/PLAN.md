@@ -1,8 +1,8 @@
 # ResolveDesk delivery plan
 
-Version 0.1 · 31 December 2026 · **P0 planning complete.** No implementation has started.
+Version 0.2 · 1 January 2027 · **P1 in progress.** The reproducible local environment is verified.
 
-**Next task — P1.1.** Once the owner authorises engineering, prove the local transaction, checkpoint restore and filtered vector query. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
+**Next task — P1.2.** Build the validated API boundary for demo sessions and scoped cases. The first engineering milestone is one reproducible investigation with a changed receipt, an invalidated approval and a successful restart.
 
 [Product design](design.md) · [Research](research.md) · [Architecture](architecture.md) · [Security](security.md) · [Evaluation](evaluation.md) · [ADRs](adr/README.md) · [Working agreement](../AGENTS.md) · [Original context](../ResolveDesk_Project_Blueprint.md)
 
@@ -43,7 +43,7 @@ This is the task and status register. The design defines observable behaviour. A
 
 **Proposed work areas** — `pyproject.toml`, `uv.lock`, `backend/src/resolvedesk/{api,cases,adapters,worker}/`, `tests/integration/`, `compose.yaml`, `.github/workflows/`.
 
-- [ ] **P1.1 — Reproducible environment.** Pin Python 3.13 and lock compatible FastAPI, Pydantic, PyMongo Async, LangGraph/checkpointer, Qdrant and encoder versions. Check licences, model artefact revision, CPU support and clean installation. Start a local MongoDB replica set and Qdrant. Demonstrate a transaction rollback, checkpoint restore and a filtered 384-dimensional vector query after service restarts.
+- [x] **P1.1 — Reproducible environment.** Locked Python 3.13.15 and the dependency set, pinned MongoDB, Qdrant and the CPU MiniLM artefact, and documented licences and setup in the [local guide](../README.md#local-development). A fresh locked environment on Apple Silicon passed all three [integration probes](../tests/integration/test_local_environment.py) in 19.18 seconds. The aborted transaction left neither write, a new graph restored and resumed its MongoDB-backed interrupt, and Qdrant returned only the in-scope hit after restart. Service sizing and timings remain P1.4 work.
 - [ ] **P1.2 — First API boundary.** Implement validated configuration, liveness/readiness, request IDs, safe error mapping, secure demo session creation and scoped case creation/read. Reject client-supplied tenant fields. Test expired sessions, a second workspace requesting the same ID, CSRF, redaction and unavailable storage. Record normal and degraded readiness.
 - [ ] **P1.3 — Durable commands.** Add versioned indexes, command receipt, event append, job claim/lease and retry policy. Concurrent creates with the same key return one case. A changed body fails. Kill a runner, reclaim the lease, then assert the former runner cannot publish.
 - [ ] **P1.4 — Quality checks and resource budget.** Wire formatting, lint, types, unit and integration checks into a least-privilege CI workflow. Measure cold/warm RSS, startup, query embedding and restore times on intended hardware. Reassess the [initial limits](adr/005-synthetic-demo-scope.md#initial-resource-limits) and record the deployment option and maximum model calls per session/day before enabling traffic.
@@ -125,3 +125,4 @@ This is the task and status register. The design defines observable behaviour. A
 | 30 Dec 2026 | Initial plan from blueprint, external research and owner choices | Public synthetic demo followed by private pilot. Qdrant and embeddings in release one. Separate internal summary, buyer evidence and email approvals. |
 | 31 Dec 2026 | Owner approved P0.1 | Start the independent rubric review in P0.2. Carry the unreadable-file cases, exact-source citations and approval history into fixture, recovery and browser verification. |
 | 31 Dec 2026 | Completed P0.2–P0.4 | Reviewed the evidence rubric, froze the synthetic scope and completed the owner-directed desk research. Direct validation moves to P7.1. P1.1 is next when the owner authorises engineering. |
+| 1 Jan 2027 | Completed P1.1 | Verified the local environment, rollback, checkpoint recovery and scoped vector query. P1.2 is next. |
