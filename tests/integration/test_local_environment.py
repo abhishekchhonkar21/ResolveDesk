@@ -5,18 +5,18 @@ import subprocess
 from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
-from typing import TypedDict
 from uuid import uuid4
 
 import pytest
-from fastembed import TextEmbedding
-from huggingface_hub import snapshot_download
+from langchain_core.runnables import RunnableConfig
 from langgraph.checkpoint.mongodb import MongoDBSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.graph.state import CompiledStateGraph
 from langgraph.types import Command, interrupt
+from pydantic import BaseModel
 from pymongo import AsyncMongoClient, MongoClient
 from qdrant_client import QdrantClient, models
+from resolvedesk.adapters.encoder import load_cpu_encoder
 
 ROOT = Path(__file__).resolve().parents[2]
 COMPOSE = [
@@ -29,7 +29,6 @@ COMPOSE = [
 ]
 MONGO_URI = "mongodb://127.0.0.1:27047/?replicaSet=rs0&directConnection=true"
 QDRANT_URL = "http://127.0.0.1:6337"
-MODEL_REVISION = "d13954661f83248295ba75c1ed411eef3b7b936e"
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -93,14 +92,14 @@ def test_mongodb_rollback_survives_restart(mongo_database: str) -> None:
     asyncio.run(assert_state())
 
 
-class ReviewState(TypedDict, total=False):
+class ReviewState(BaseModel):
     receipt: str
-    decision: str
+    decision: str | None = None
 
 
-def review(state: ReviewState) -> ReviewState:
+def review(state: ReviewState) -> dict[str, str]:
     """Pause with the receipt reference and record the test decision on resume."""
-    return {"decision": interrupt({"receipt": state["receipt"]})}
+    return {"decision": interrupt({"receipt": state.receipt})}
 
 
 def review_graph(checkpointer: MongoDBSaver) -> CompiledStateGraph:
@@ -113,7 +112,7 @@ def review_graph(checkpointer: MongoDBSaver) -> CompiledStateGraph:
 
 
 def test_langgraph_restores_and_resumes_checkpoint_after_restart(mongo_database: str) -> None:
-    config = {"configurable": {"thread_id": "synthetic-review"}}
+    config: RunnableConfig = {"configurable": {"thread_id": "synthetic-review"}}
     with MongoClient(MONGO_URI, timeoutMS=10_000) as client:
         saver = MongoDBSaver(client, db_name=mongo_database)
         graph = review_graph(saver)
@@ -136,20 +135,7 @@ def test_langgraph_restores_and_resumes_checkpoint_after_restart(mongo_database:
 
 @pytest.fixture(scope="module")
 def vectors() -> tuple[list[float], list[float]]:
-    snapshot = snapshot_download(
-        repo_id="Qdrant/all-MiniLM-L6-v2-onnx",
-        revision=MODEL_REVISION,
-        allow_patterns=["*.json", "model.onnx"],
-        token=False,
-        etag_timeout=15,
-    )
-    encoder = TextEmbedding(
-        model_name="sentence-transformers/all-MiniLM-L6-v2",
-        specific_model_path=snapshot,
-        local_files_only=True,
-        providers=["CPUExecutionProvider"],
-        threads=2,
-    )
+    encoder = load_cpu_encoder()
     query, evidence = encoder.embed(
         [
             "Missing goods receipt note",

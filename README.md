@@ -67,6 +67,21 @@ PYTHONPATH=backend/src uv run --locked python -m resolvedesk.worker run-once
 
 The worker uses the API's MongoDB settings. Case creation records the work even when the worker is stopped. The first job initialises the case record and appends a correlated event. Read the [durable command contract](docs/architecture.md#durable-case-creation-p13) for retry and recovery behavior.
 
+## Quality checks and resource measurements
+
+The read-only [GitHub Actions workflow](.github/workflows/quality.yml) runs these checks on Ubuntu 24.04 for pull requests and pushes to integration and release branches. The integration tests use the Docker replica set, Qdrant and local CPU MiniLM.
+
+```sh
+uv sync --locked
+uv run --locked ruff format --check backend tests scripts
+uv run --locked ruff check backend tests scripts
+uv run --locked ty check backend tests scripts
+uv run --locked pytest -q tests/unit
+uv run --locked pytest -q tests/integration
+```
+
+The local Apple M1 run measured 3.79 seconds for Compose readiness, 2.56 ms median for a warm embedding, and 23.46 ms for fresh checkpoint recovery after MongoDB was healthy. The [resource report](docs/adr/006-synthetic-staging-budget.md) records RSS, measurement instructions, the proposed staging host and the zero live-call budget.
+
 ## Dependency choices
 
 `uv.lock` pins the Python packages and `compose.yaml` pins both service images by digest.
@@ -80,5 +95,6 @@ The worker uses the API's MongoDB settings. Case creation records the work even 
 | Qdrant, Qdrant client | Persistent filtered vector queries | [Apache-2.0](https://github.com/qdrant/qdrant) |
 | FastEmbed, Hugging Face Hub, ONNX Runtime | Local CPU encoding and pinned model download | Apache-2.0 for FastEmbed and Hugging Face Hub, MIT for ONNX Runtime |
 | Qdrant MiniLM ONNX model | English 384-dimensional encoder baseline | [Apache-2.0](https://huggingface.co/Qdrant/all-MiniLM-L6-v2-onnx/tree/d13954661f83248295ba75c1ed411eef3b7b936e) |
+| ty | Locked development and CI type checker | [MIT](https://github.com/astral-sh/ty) |
 
 The encoder and tokenizer are loaded from MiniLM revision `d13954661f83248295ba75c1ed411eef3b7b936e` using ONNX Runtime's CPU provider with two threads. The LangGraph probe uses the checkpointer's synchronous client. The transaction probe uses PyMongo Async.

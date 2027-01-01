@@ -7,7 +7,7 @@ import os
 import select
 import subprocess
 import sys
-from collections.abc import Iterator
+from collections.abc import Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -64,7 +64,7 @@ def clock() -> Clock:
 
 
 @contextmanager
-def browser(settings: Settings, clock: Clock) -> Iterator[TestClient]:
+def browser(settings: Settings, clock: Clock) -> Generator[TestClient]:
     with TestClient(create_app(settings, clock=clock), base_url=settings.origin) as client:
         yield client
 
@@ -416,15 +416,11 @@ def test_missing_idempotency_key_cannot_create_a_case(settings: Settings, clock:
 
 
 def test_crashed_runner_is_reclaimed_and_cannot_publish(
-    settings: Settings, clock: Clock, tmp_path: Path
+    settings: Settings, clock: Clock, tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
-    import asyncio
-
-    from pymongo import AsyncMongoClient
-    from resolvedesk.adapters.mongo_jobs import MongoJobStore
-    from resolvedesk.worker.jobs import LEASE_DURATION, JobOutcome
-
-    with browser(settings, clock) as client:
+    subprocess.run(UP, check=True, timeout=120)
+    caplog.set_level(logging.INFO, logger="resolvedesk.api")
+    with browser(settings, clock) as client, browser(settings, clock) as foreign:
         csrf = create_session(client)
         key = uuid4().hex
         created = create_case(client, csrf, key)
@@ -481,6 +477,17 @@ asyncio.run(main())
         assert process.returncode < 0
         old = json.loads(lease_file.read_text())
         assert UUID(old["case_id"]) == case_id
+        other = create_case(foreign, create_session(foreign))
+        assert other.status_code == 201
+
+        async def initialise_other_case() -> None:
+            async with AsyncMongoClient(MONGO_URI, tz_aware=True, timeoutMS=5_000) as mongo:
+                store = MongoJobStore(mongo[settings.mongo_database])
+                lease = await store.claim(clock.now)
+                assert lease is not None and str(lease.case_id) == other.json()["id"]
+                assert await store.publish(lease, clock) == JobOutcome.PUBLISHED
+
+        asyncio.run(initialise_other_case())
         subprocess.run([*COMPOSE, "restart"], check=True, timeout=45)
         subprocess.run(UP, check=True, timeout=120)
 
@@ -503,13 +510,21 @@ asyncio.run(main())
         asyncio.run(recover())
         assert create_case(client, csrf, key).json() == created.json()
         assert client.get(created.headers["Location"]).json()["state_version"] == 2
+        assert foreign.get(other.headers["Location"]).json()["state_version"] == 2
+        assert_error(foreign.get(created.headers["Location"]), 404, "case_not_found")
+        assert_error(client.get(other.headers["Location"]), 404, "case_not_found")
 
     with MongoClient(MONGO_URI, timeoutMS=5_000) as mongo:
         database = mongo[settings.mongo_database]
-        events = list(database.case_events.find().sort("sequence"))
+        events = list(database.case_events.find({"case_id": str(case_id)}).sort("sequence"))
         assert [event["kind"] for event in events] == ["case_created", "case_initialised"]
         assert {event["request_id"] for event in events} == {created.headers["X-Request-ID"]}
         assert database.jobs.count_documents({"status": "succeeded", "attempts": 2}) == 1
+    assert any(
+        json.loads(record.message)["request_id"] == created.headers["X-Request-ID"]
+        for record in caplog.records
+        if record.name == "resolvedesk.api"
+    )
 
 
 def test_job_retries_due_work_and_stops_after_three_attempts(
