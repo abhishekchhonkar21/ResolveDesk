@@ -1,7 +1,7 @@
 """Wire the version-one demo API to its durable MongoDB adapter."""
 
 import re
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from secrets import compare_digest
@@ -207,7 +207,7 @@ def create_app(
     settings = settings if settings is not None else Settings.from_environment()
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         try:
             client = AsyncMongoClient(
                 settings.mongo_uri.get_secret_value(),

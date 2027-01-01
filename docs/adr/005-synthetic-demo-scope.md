@@ -18,7 +18,7 @@ Before approval the relevant in-scope operator can preview all three. Approving 
 
 ### Initial resource limits
 
-These are test settings. P1.4 measures the resource envelope and P3.4 verifies provider admission, retry, cost and fallback before enabling live traffic.
+These are test settings. [P1.4's CPU-only baseline](006-synthetic-staging-budget.md) retains this envelope. P3.4 verifies provider admission, retry, cost and fallback before enabling live traffic.
 
 | Resource | Initial limit and observable result |
 |---|---|

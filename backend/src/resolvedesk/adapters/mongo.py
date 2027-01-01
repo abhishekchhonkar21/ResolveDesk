@@ -1,6 +1,6 @@
 """MongoDB storage for demo sessions, scoped cases and their commands."""
 
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -41,7 +41,7 @@ def _case_from_record(case_id: UUID, record: dict[str, Any]) -> Case:
 
 
 @contextmanager
-def mongo_operation() -> Iterator[None]:
+def mongo_operation() -> Generator[None]:
     """Translate driver failures before they reach the HTTP boundary."""
     try:
         yield

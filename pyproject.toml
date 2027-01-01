@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["httpx2>=2,<3", "pytest>=9,<10", "ruff>=0.15,<1"]
+dev = ["httpx2>=2,<3", "pytest>=9,<10", "ruff>=0.15,<1", "ty>=0.0.20,<1"]
 
 [tool.ruff]
 target-version = "py313"
@@ -24,3 +24,6 @@ line-length = 100
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["backend/src"]
+
+[tool.ty.environment]
+root = ["backend/src"]

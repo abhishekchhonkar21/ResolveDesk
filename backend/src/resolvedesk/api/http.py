@@ -7,9 +7,7 @@ from time import perf_counter
 from uuid import uuid4
 
 from fastapi import HTTPException, Request
-from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
-from resolvedesk.cases.demo import StorageUnavailable
 from starlette.datastructures import Headers, MutableHeaders
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.responses import JSONResponse
@@ -68,19 +66,21 @@ def error_response(
     )
 
 
-async def api_error(request: Request, error: ApiError) -> JSONResponse:
+async def api_error(request: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, ApiError)
     return error_response(request.scope, error.code)
 
 
-async def invalid_request(request: Request, error: RequestValidationError) -> JSONResponse:
+async def invalid_request(request: Request, error: Exception) -> JSONResponse:
     return error_response(request.scope, "invalid_request")
 
 
-async def storage_unavailable(request: Request, error: StorageUnavailable) -> JSONResponse:
+async def storage_unavailable(request: Request, error: Exception) -> JSONResponse:
     return error_response(request.scope, "storage_unavailable")
 
 
-async def framework_error(request: Request, error: StarletteHTTPException) -> JSONResponse:
+async def framework_error(request: Request, error: Exception) -> JSONResponse:
+    assert isinstance(error, StarletteHTTPException)
     code = {
         400: "invalid_request",
         404: "route_not_found",
